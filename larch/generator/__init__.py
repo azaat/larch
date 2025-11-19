@@ -12,8 +12,9 @@ __NO_ARGS_MODELS = {
     'gpt2-xl': gpt2.GPT2XLGenerator
 }
 __OPENAI_MODELS = {
-    'openai/text-davinci-002': gpt3.GPT3Davinci002Generator,
-    'openai/text-davinci-003': gpt3.GPT3Davinci003Generator
+    'anthropic/claude-sonnet-4': gpt3.ClaudeGenerator,
+    'google/gemma-3-27b-it': gpt3.GemmaGenerator,
+    'gpt-4.1': gpt3.GPT4Generator,
 }
 IMPLEMENTED_MODEL_NAMES = sorted(chain(
     __NO_ARGS_MODELS.keys(),

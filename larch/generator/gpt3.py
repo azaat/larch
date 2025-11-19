@@ -4,13 +4,12 @@ import numpy as np
 import requests
 from requests.adapters import HTTPAdapter, Retry
 from transformers import GPT2TokenizerFast
-
 from larch.context_creator.common import truncate_by_token_length
 from .base import BaseGenerator
 
 
-class GPT3Generator(BaseGenerator):
-    ENDPOINT = 'https://api.openai.com/v1/completions'
+class ChatModelGenerator(BaseGenerator):
+    ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions'
 
     def __init__(self, model: str, key: str):
         tokenizer = GPT2TokenizerFast.from_pretrained('gpt2')
@@ -35,72 +34,40 @@ class GPT3Generator(BaseGenerator):
         session.mount('https://', HTTPAdapter(max_retries=retries))
         return session
 
-    def generate(self, context: str, prompt: str, max_length: int) -> Tuple[str]:
+    def generate(self, context: str, prompt: str, max_length: int) -> Tuple[str, str]:
         headers = self._create_header()
-        # FIXME: This will cause error when input is too long
-        input = context + prompt
+        messages = [
+            # {"role": "system", "content": context},
+            {"role": "user", "content": context + prompt}
+        ]
         data = {
             "model": self.model,
-            "prompt": input,
+            "messages": messages,
             "max_tokens": max_length,
-            "temperature": 0.,
-            "top_p": 1.,
+            "temperature": 0.0,
+            "top_p": 1.0,
             "n": 1,
             "stream": False,
-            "logprobs": None,
-            "stop": None
         }
         session = self._create_session()
         r = session.post(self.ENDPOINT, json=data, headers=headers)
         r.raise_for_status()
-        text = r.json()['choices'][0]['text']
+
+        text = r.json()['choices'][0]['message']['content']
         return prompt + text, text
 
-    def calculate_perplexity(self, context: str, content: str, num_content_tokens: int) -> float:
-        if (num_content_tokens + 1) > self.max_context_length:
-            raise ValueError(
-                'num_content_tokens must be smaller than model\'s maximum '
-                f'contex length ({self.max_context_length}) - 1.')
-
-        headers = self._create_header()
-        content = truncate_by_token_length(
-            self.tokenizer, content, num_content_tokens)
-
-        input = context + content
-        data = {
-            "model": self.model,
-            "prompt": input,
-            "max_tokens": 0,
-            "temperature": 0.,
-            "top_p": 1.,
-            "n": 1,
-            "stream": False,
-            "logprobs": 0,
-            "stop": None,
-            "echo": True
-        }
-        session = self._create_session()
-        r = session.post(self.ENDPOINT, json=data, headers=headers)
-        r.raise_for_status()
-        logprobs = r.json()['choices'][0]['logprobs']['token_logprobs']
-        char_offsets = r.json()['choices'][0]['logprobs']['text_offset']
-        text = r.json()['choices'][0]['text']
-        assert input[:len(text)] == text
-
-        content_offset = len(context)
-        token_offset = max(range(len(char_offsets)),
-                           key=lambda i: (char_offsets[i] >= content_offset, -i))
-        # token_offset + 1 to ignore the first token. This is because
-        # OpenAI API returns null for the first token, thus this breaks when
-        # token_offset is 0. We want to make sure we do fair comparison.
-        return float(np.exp(-np.average(logprobs[token_offset + 1:])))
+    def calculate_perplexity(self, *args, **kwargs):
+        raise NotImplementedError()
 
 
-class GPT3Davinci002Generator(GPT3Generator):
+class GemmaGenerator(ChatModelGenerator):
     def __init__(self, key: str):
-        super().__init__(model='text-davinci-002', key=key)
+        super().__init__(model='google/gemma-3-27b-it', key=key)
 
-
-class GPT3Davinci003Generator(GPT3Generator):
+class GPT4Generator(ChatModelGenerator):
     def __init__(self, key: str):
-        super().__init__(model='text-davinci-003', key=key)
+        super().__init__(model='gpt-4.1', key=key)
+
+class ClaudeGenerator(ChatModelGenerator):
+    def __init__(self, key: str):
+        super().__init__(model='anthropic/claude-sonnet-4', key=key)
